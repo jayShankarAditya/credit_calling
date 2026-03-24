@@ -24,6 +24,8 @@ class AccountDetail {
   final String typeOfAccount;
   double? accountLimit;
   double? originalLimit;
+  bool isSelected;
+  bool isCCOD;
 
   AccountDetail({
     this.id,
@@ -31,6 +33,8 @@ class AccountDetail {
     required this.typeOfAccount,
     this.accountLimit,
     this.originalLimit,
+    this.isSelected = false,
+    this.isCCOD = false,
   });
 }
 
@@ -38,7 +42,7 @@ class ReportDetail {
   String custId;
   String proposalId;
   String customerName;
-  String panNo;
+  String businessSegment;
   DateTime startDate;
   DateTime endDate;
   List<AccountDetail> accounts;
@@ -49,7 +53,7 @@ class ReportDetail {
     required this.custId,
     required this.proposalId,
     required this.customerName,
-    required this.panNo,
+    required this.businessSegment,
     required this.startDate,
     required this.endDate,
     required this.accounts,
@@ -85,6 +89,8 @@ class SampleData {
     }
   }
 
+  static final Map<String, ReportDetail> _reportDetailsCache = {};
+
   static List<Report> getReports({String? search}) {
     var reports = _reportData.map((r) => Report(
       proposalId: r['proposalId']!,
@@ -108,26 +114,73 @@ class SampleData {
     return reports;
   }
 
+  static void saveReport({
+    required String proposalId,
+    required String custId,
+    required String customerName,
+    required String businessSegment,
+    required DateTime startDate,
+    required DateTime endDate,
+    required String status,
+    required List<AccountDetail> accounts,
+    required List<String> companyNames,
+    required List<String> sisterCompanyNames,
+  }) {
+    final existingIndex = _reportData.indexWhere((r) => r['proposalId'] == proposalId);
+    final newData = {
+      'proposalId': proposalId,
+      'custId': custId,
+      'name': customerName,
+      'segment': businessSegment,
+      'phone': '',
+      'status': status,
+    };
+    if (existingIndex >= 0) {
+      _reportData[existingIndex] = newData;
+    } else {
+      _reportData.insert(0, newData);
+    }
+    
+    _reportDetailsCache[proposalId] = ReportDetail(
+      proposalId: proposalId,
+      custId: custId,
+      customerName: customerName,
+      businessSegment: businessSegment,
+      startDate: startDate,
+      endDate: endDate,
+      accounts: accounts,
+      companyNames: companyNames,
+      sisterCompanyNames: sisterCompanyNames,
+    );
+  }
+
   static ReportDetail getReportDetail(String proposalId) {
+    if (_reportDetailsCache.containsKey(proposalId)) {
+      return _reportDetailsCache[proposalId]!;
+    }
+
     final r = _reportData.firstWhere(
       (r) => r['proposalId'] == proposalId,
       orElse: () => _reportData.first,
     );
 
+    final now = DateTime.now();
     return ReportDetail(
       custId: r['custId']!,
       proposalId: r['proposalId']!,
       customerName: r['name']!,
-      panNo: r['pan']!,
-      startDate: DateTime(2024, 12, 22),
-      endDate: DateTime(2025, 12, 21),
+      businessSegment: r['segment']!,
+      startDate: DateTime(now.year - 1, now.month - 1, 1),
+      endDate: now,
       accounts: [
-        AccountDetail(id: 1, accountNumber: '2434343434343', typeOfAccount: 'Saving Account', accountLimit: 200000, originalLimit: 150000),
-        AccountDetail(id: 2, accountNumber: '2434343434343', typeOfAccount: 'Over Draft Account', accountLimit: null, originalLimit: null),
-        AccountDetail(id: 3, accountNumber: '2434343434343', typeOfAccount: 'Current Account', accountLimit: 200000, originalLimit: 150000),
-        AccountDetail(id: 4, accountNumber: '2434343434343', typeOfAccount: 'Current Account', accountLimit: 200000, originalLimit: 150000),
+        AccountDetail(id: 1, accountNumber: '12****3456', typeOfAccount: 'Saving Account', accountLimit: 200000, originalLimit: 150000),
+        AccountDetail(id: 2, accountNumber: '98****7654', typeOfAccount: 'Current Account', accountLimit: null, originalLimit: null),
+        AccountDetail(id: 3, accountNumber: '56****1234', typeOfAccount: 'Saving Account', accountLimit: 200000, originalLimit: 150000),
+        AccountDetail(id: 4, accountNumber: '34****9012', typeOfAccount: 'Current Account', accountLimit: 200000, originalLimit: 150000),
+        AccountDetail(id: 5, accountNumber: '78****5678', typeOfAccount: 'Saving Account', accountLimit: 50000, originalLimit: 50000),
+        AccountDetail(id: 6, accountNumber: '90****4321', typeOfAccount: 'Current Account', accountLimit: 100000, originalLimit: 100000),
       ],
-      companyNames: ['Clover Infotech Pvt. Ltd.', 'Wipro Technologies', 'Infosys BPO Ltd.', 'TCS Digital'],
+      companyNames: [r['name']!, 'Clover Infotech Pvt. Ltd.', 'Wipro Technologies', 'Infosys BPO Ltd.', 'TCS Digital'],
       sisterCompanyNames: ['Clover Academy', 'Clover Solutions'],
     );
   }

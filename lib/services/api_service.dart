@@ -19,7 +19,7 @@ class ApiService {
     required String proposalId,
     required String custId,
     required String customerName,
-    required String panNo,
+    required String businessSegment,
     required DateTime startDate,
     required DateTime endDate,
     required String status,
@@ -28,6 +28,18 @@ class ApiService {
     required List<String> sisterCompanyNames,
   }) async {
     await Future.delayed(const Duration(milliseconds: 200));
+    SampleData.saveReport(
+      proposalId: proposalId,
+      custId: custId,
+      customerName: customerName,
+      businessSegment: businessSegment,
+      startDate: startDate,
+      endDate: endDate,
+      status: status,
+      accounts: accounts,
+      companyNames: companyNames,
+      sisterCompanyNames: sisterCompanyNames,
+    );
     return status == 'SUBMITTED'
         ? 'Report submitted successfully'
         : 'Report saved as draft';

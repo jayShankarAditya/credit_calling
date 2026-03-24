@@ -10,10 +10,12 @@ import '../services/api_service.dart';
 
 class ReportDetailScreen extends StatefulWidget {
   final String proposalId;
+  final bool isNew;
 
   const ReportDetailScreen({
     super.key,
     required this.proposalId,
+    this.isNew = false,
   });
 
   @override
@@ -28,7 +30,9 @@ class _ReportDetailScreenState extends State<ReportDetailScreen> {
   late TextEditingController _custIdController;
   late TextEditingController _proposalIdController;
   late TextEditingController _customerNameController;
-  late TextEditingController _panController;
+  late TextEditingController _businessSegmentController;
+  bool _isNewRequest = false;
+  bool _isCustIdFetched = true;
 
   @override
   void initState() {
@@ -36,8 +40,45 @@ class _ReportDetailScreenState extends State<ReportDetailScreen> {
     _custIdController = TextEditingController();
     _proposalIdController = TextEditingController();
     _customerNameController = TextEditingController();
-    _panController = TextEditingController();
-    _loadDetail();
+    _businessSegmentController = TextEditingController();
+
+    _isNewRequest = widget.isNew;
+    _isCustIdFetched = !_isNewRequest;
+
+    if (_isNewRequest) {
+      _isLoading = false;
+    } else {
+      _loadDetail();
+    }
+  }
+
+  void _generateMockDetail() {
+    final now = DateTime.now();
+    setState(() {
+      _customerNameController.text = "Generated Corp Pvt Ltd";
+      _businessSegmentController.text = "Finance";
+      
+      _detail = ReportDetail(
+        custId: _custIdController.text,
+        proposalId: _proposalIdController.text,
+        customerName: _customerNameController.text,
+        businessSegment: _businessSegmentController.text,
+        startDate: DateTime(now.year - 1, now.month - 1, 1),
+        endDate: now,
+        accounts: [
+          AccountDetail(id: 1, accountNumber: '12****3456', typeOfAccount: 'Saving Account', accountLimit: 200000, originalLimit: 150000),
+          AccountDetail(id: 2, accountNumber: '98****7654', typeOfAccount: 'Current Account', accountLimit: null, originalLimit: null),
+          AccountDetail(id: 3, accountNumber: '56****1234', typeOfAccount: 'Saving Account', accountLimit: 200000, originalLimit: 150000),
+          AccountDetail(id: 4, accountNumber: '34****9012', typeOfAccount: 'Current Account', accountLimit: 200000, originalLimit: 150000),
+          AccountDetail(id: 5, accountNumber: '78****5678', typeOfAccount: 'Saving Account', accountLimit: 50000, originalLimit: 50000),
+          AccountDetail(id: 6, accountNumber: '90****4321', typeOfAccount: 'Current Account', accountLimit: 100000, originalLimit: 100000),
+        ],
+        companyNames: [_customerNameController.text, 'Clover Corp', 'Tech Solutions'],
+        sisterCompanyNames: ['Sister Corp A'],
+      );
+      
+      _isCustIdFetched = true;
+    });
   }
 
   Future<void> _loadDetail() async {
@@ -52,7 +93,12 @@ class _ReportDetailScreenState extends State<ReportDetailScreen> {
         _custIdController.text = detail.custId;
         _proposalIdController.text = detail.proposalId;
         _customerNameController.text = detail.customerName;
-        _panController.text = detail.panNo;
+        _businessSegmentController.text = detail.businessSegment;
+        
+        if (detail.customerName.isNotEmpty && !detail.companyNames.contains(detail.customerName)) {
+          detail.companyNames.insert(0, detail.customerName);
+        }
+        
         _isLoading = false;
       });
     } catch (e) {
@@ -68,7 +114,7 @@ class _ReportDetailScreenState extends State<ReportDetailScreen> {
     _custIdController.dispose();
     _proposalIdController.dispose();
     _customerNameController.dispose();
-    _panController.dispose();
+    _businessSegmentController.dispose();
     super.dispose();
   }
 
@@ -76,20 +122,34 @@ class _ReportDetailScreenState extends State<ReportDetailScreen> {
     final detail = _detail;
     if (detail == null) return;
 
-    if (detail.accounts.length > 5) {
+    final selectedAccounts = detail.accounts.where((a) => a.isSelected).length;
+
+    if (selectedAccounts > 5) {
       ValidationDialog.show(
         context,
-        'List of accounts should not be more than 5.',
+        'Max 5 accounts can be selected.',
       );
       return;
     }
 
+    showDialog(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => const Center(
+        child: CircularProgressIndicator(color: AppColors.primaryBlue),
+      ),
+    );
+    await Future.delayed(const Duration(seconds: 5));
+    if (mounted) {
+      Navigator.pop(context); // pop loading dialog
+    }
+
     try {
-      final message = await ApiService.saveReport(
+      await ApiService.saveReport(
         proposalId: detail.proposalId,
         custId: _custIdController.text,
         customerName: _customerNameController.text,
-        panNo: _panController.text,
+        businessSegment: _businessSegmentController.text,
         startDate: detail.startDate,
         endDate: detail.endDate,
         status: 'SUBMITTED',
@@ -98,15 +158,7 @@ class _ReportDetailScreenState extends State<ReportDetailScreen> {
         sisterCompanyNames: detail.sisterCompanyNames,
       );
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(message),
-            backgroundColor: AppColors.statusCompleted,
-            behavior: SnackBarBehavior.floating,
-            shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(8)),
-          ),
-        );
+        Navigator.pop(context);
       }
     } catch (e) {
       if (mounted) {
@@ -130,7 +182,7 @@ class _ReportDetailScreenState extends State<ReportDetailScreen> {
         proposalId: detail.proposalId,
         custId: _custIdController.text,
         customerName: _customerNameController.text,
-        panNo: _panController.text,
+        businessSegment: _businessSegmentController.text,
         startDate: detail.startDate,
         endDate: detail.endDate,
         status: 'DRAFTED',
@@ -214,12 +266,14 @@ class _ReportDetailScreenState extends State<ReportDetailScreen> {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             _buildCustomerHeader(),
-                            const SizedBox(height: 32),
-                            _buildAccountDetails(),
-                            const SizedBox(height: 32),
-                            _buildCompanyDetails(),
-                            const SizedBox(height: 32),
-                            _buildActionButtons(),
+                            if (_isCustIdFetched && _detail != null) ...[
+                              const SizedBox(height: 32),
+                              _buildAccountDetails(),
+                              const SizedBox(height: 32),
+                              _buildCompanyDetails(),
+                              const SizedBox(height: 32),
+                              _buildActionButtons(),
+                            ],
                             const SizedBox(height: 40),
                           ],
                         ),
@@ -232,7 +286,6 @@ class _ReportDetailScreenState extends State<ReportDetailScreen> {
 
   Widget _buildCustomerHeader() {
     final dateFormat = DateFormat('dd-MMM-yyyy');
-    final detail = _detail!;
 
     return Container(
       padding: const EdgeInsets.all(24),
@@ -265,96 +318,133 @@ class _ReportDetailScreenState extends State<ReportDetailScreen> {
                     const SizedBox(width: 8),
                     MouseRegion(
                       cursor: SystemMouseCursors.click,
-                      child: Container(
-                        width: 44,
-                        height: 44,
-                        decoration: BoxDecoration(
-                          color: AppColors.primaryBlue,
-                          borderRadius: BorderRadius.circular(8),
-                        ),
-                        child: const Icon(
-                          Icons.arrow_forward,
-                          color: AppColors.white,
-                          size: 20,
+                      child: GestureDetector(
+                        onTap: () {
+                           if (_custIdController.text.isNotEmpty && _isNewRequest && !_isCustIdFetched) {
+                             _generateMockDetail();
+                           } else if (_custIdController.text.isNotEmpty && !_isNewRequest) {
+                             setState(() {
+                               _customerNameController.text = "Generated Corp Pvt Ltd";
+                               _businessSegmentController.text = "Finance";
+                             });
+                           }
+                        },
+                        child: Container(
+                          width: 44,
+                          height: 44,
+                          decoration: BoxDecoration(
+                            color: AppColors.primaryBlue,
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                          child: const Icon(
+                            Icons.arrow_forward,
+                            color: AppColors.white,
+                            size: 20,
+                          ),
                         ),
                       ),
                     ),
                   ],
                 ),
               ),
-              const SizedBox(width: 40),
-              _buildFormField(
-                label: 'Proposal ID',
-                required: true,
-                child: SizedBox(
-                  height: 44,
-                  child: TextField(
-                    controller: _proposalIdController,
-                    readOnly: true,
-                    decoration: const InputDecoration(
-                      hintText: 'Proposal ID',
+              if (_isCustIdFetched) ...[
+                const SizedBox(width: 40),
+                _buildFormField(
+                  label: 'Proposal ID',
+                  required: false,
+                  child: SizedBox(
+                    height: 44,
+                    child: TextField(
+                      controller: _proposalIdController,
+                      readOnly: false,
+                      decoration: const InputDecoration(
+                        hintText: 'Proposal ID',
+                      ),
+                      onChanged: (val) {
+                        if (_detail != null) {
+                          _detail!.proposalId = val;
+                        }
+                      },
                     ),
                   ),
                 ),
-              ),
+              ],
             ],
           ),
-          const SizedBox(height: 20),
-          // Row 2: Customer name + PAN
-          Row(
-            children: [
-              _buildFormField(
-                label: 'Customer name',
-                required: true,
-                child: SizedBox(
-                  height: 44,
-                  child: TextField(
-                    controller: _customerNameController,
-                    decoration: const InputDecoration(
-                      hintText: 'Enter customer name',
+          if (_isCustIdFetched) ...[
+            const SizedBox(height: 20),
+            // Row 2: Customer name + Business Segment
+            Row(
+              children: [
+                _buildFormField(
+                  label: 'Customer name',
+                  required: true,
+                  child: SizedBox(
+                    height: 44,
+                    child: TextField(
+                      controller: _customerNameController,
+                      readOnly: true,
+                      decoration: InputDecoration(
+                        hintText: 'Enter customer name',
+                        fillColor: AppColors.grey200,
+                        filled: true,
+                      ),
                     ),
                   ),
                 ),
-              ),
-              const SizedBox(width: 40),
-              _buildFormField(
-                label: 'PAN no / Form 60',
-                required: true,
-                child: SizedBox(
-                  height: 44,
-                  child: TextField(
-                    controller: _panController,
-                    decoration: const InputDecoration(
-                      hintText: 'Enter PAN no',
+                const SizedBox(width: 40),
+                _buildFormField(
+                  label: 'Business Segment',
+                  required: true,
+                  child: SizedBox(
+                    height: 44,
+                    child: DropdownButtonFormField<String>(
+                      initialValue: _businessSegmentController.text.isNotEmpty && ['Manufacturing', 'IT services', 'Retail', 'Finance', 'Healthcare'].contains(_businessSegmentController.text) ? _businessSegmentController.text : null,
+                      items: const ['Manufacturing', 'IT services', 'Retail', 'Finance', 'Healthcare']
+                          .map((e) => DropdownMenuItem(value: e, child: Text(e, style: const TextStyle(fontSize: 14))))
+                          .toList(),
+                      onChanged: (val) {
+                        if (val != null) {
+                          _businessSegmentController.text = val;
+                          if (_detail != null) _detail!.businessSegment = val;
+                        }
+                      },
+                      decoration: InputDecoration(
+                        hintText: 'Select segment',
+                        contentPadding: const EdgeInsets.symmetric(horizontal: 12),
+                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: const BorderSide(color: AppColors.borderColor)),
+                        enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: const BorderSide(color: AppColors.borderColor)),
+                      ),
+                      icon: const Icon(Icons.keyboard_arrow_down, color: AppColors.grey600),
                     ),
                   ),
                 ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 20),
-          // Row 3: Date range
-          Row(
-            children: [
-              _buildFormField(
-                label: 'Date range',
-                required: true,
-                child: Row(
-                  children: [
-                    _buildDatePicker(
-                      dateFormat.format(detail.startDate),
-                      onTap: () => _pickDate(isStart: true),
-                    ),
-                    const SizedBox(width: 12),
-                    _buildDatePicker(
-                      dateFormat.format(detail.endDate),
-                      onTap: () => _pickDate(isStart: false),
-                    ),
-                  ],
+              ],
+            ),
+            const SizedBox(height: 20),
+            // Row 3: Date range
+            Row(
+              children: [
+                _buildFormField(
+                  label: 'Date range',
+                  required: true,
+                  child: Row(
+                    children: [
+                      _buildDatePicker(
+                        _detail != null ? dateFormat.format(_detail!.startDate) : '',
+                        onTap: () => _pickDate(isStart: true),
+                      ),
+                      const SizedBox(width: 12),
+                      _buildDatePicker(
+                        _detail != null ? dateFormat.format(_detail!.endDate) : '',
+                        onTap: () => _pickDate(isStart: false),
+                      ),
+                    ],
+                  ),
                 ),
-              ),
-            ],
-          ),
+              ],
+            ),
+          ],
         ],
       ),
     );
@@ -492,17 +582,42 @@ class _ReportDetailScreenState extends State<ReportDetailScreen> {
             dataRowMinHeight: 52,
             dataRowMaxHeight: 56,
             columns: const [
+              DataColumn(label: Text('Select')),
               DataColumn(label: Text('Account number')),
               DataColumn(label: Text('Type of account')),
+              DataColumn(label: Text('CC/OD')),
               DataColumn(label: Text('Account limit (₹)')),
               DataColumn(label: Text('Original limit (₹)')),
             ],
             rows: detail.accounts.asMap().entries.map((entry) {
               final account = entry.value;
+              final isSavings = account.typeOfAccount.toLowerCase().contains('saving');
               return DataRow(
                 cells: [
+                  DataCell(
+                    Checkbox(
+                      value: account.isSelected,
+                      onChanged: (val) {
+                        setState(() {
+                          account.isSelected = val ?? false;
+                        });
+                      },
+                      activeColor: AppColors.primaryBlue,
+                    ),
+                  ),
                   DataCell(Text(account.accountNumber)),
                   DataCell(Text(account.typeOfAccount)),
+                  DataCell(
+                    Switch(
+                      value: isSavings ? false : account.isCCOD,
+                      onChanged: isSavings ? null : (val) {
+                        setState(() {
+                          account.isCCOD = val;
+                        });
+                      },
+                      activeThumbColor: AppColors.primaryBlue,
+                    ),
+                  ),
                   DataCell(_buildEditableCell(
                     account.accountLimit,
                     (val) {
@@ -510,6 +625,7 @@ class _ReportDetailScreenState extends State<ReportDetailScreen> {
                         account.accountLimit = val;
                       });
                     },
+                    isEditable: account.isCCOD,
                   )),
                   DataCell(_buildEditableCell(
                     account.originalLimit,
@@ -518,6 +634,7 @@ class _ReportDetailScreenState extends State<ReportDetailScreen> {
                         account.originalLimit = val;
                       });
                     },
+                    isEditable: account.isCCOD,
                   )),
                 ],
               );
@@ -528,7 +645,7 @@ class _ReportDetailScreenState extends State<ReportDetailScreen> {
     );
   }
 
-  Widget _buildEditableCell(double? value, ValueChanged<double?> onChanged) {
+  Widget _buildEditableCell(double? value, ValueChanged<double?> onChanged, {bool isEditable = true}) {
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -540,18 +657,19 @@ class _ReportDetailScreenState extends State<ReportDetailScreen> {
             decoration: value == null ? TextDecoration.underline : null,
           ),
         ),
-        const SizedBox(width: 8),
-        MouseRegion(
-          cursor: SystemMouseCursors.click,
-          child: GestureDetector(
-            onTap: () => _showEditDialog(value, onChanged),
-            child: Icon(
-              Icons.edit,
-              size: 16,
-              color: AppColors.editIcon.withValues(alpha: 0.6),
+        if (isEditable) const SizedBox(width: 8),
+        if (isEditable)
+          MouseRegion(
+            cursor: SystemMouseCursors.click,
+            child: GestureDetector(
+              onTap: () => _showEditDialog(value, onChanged),
+              child: Icon(
+                Icons.edit,
+                size: 16,
+                color: AppColors.editIcon.withValues(alpha: 0.6),
+              ),
             ),
           ),
-        ),
       ],
     );
   }
