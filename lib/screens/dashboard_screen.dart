@@ -78,10 +78,29 @@ class _DashboardScreenState extends State<DashboardScreen> {
       padding: const EdgeInsets.symmetric(horizontal: 40),
       child: Column(
         children: [
-          // Search Bar
+          // Action Bar
           Row(
-            mainAxisAlignment: MainAxisAlignment.end,
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
+              ElevatedButton.icon(
+                onPressed: () async {
+                  await Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => const ReportDetailScreen(proposalId: '', isNew: true),
+                    ),
+                  );
+                  _loadReports();
+                },
+                icon: const Icon(Icons.add, size: 20),
+                label: const Text('New Request'),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: AppColors.primaryBlue,
+                  foregroundColor: AppColors.white,
+                  padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                ),
+              ),
               SizedBox(
                 width: 320,
                 height: 44,
@@ -91,7 +110,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                   },
                   onSubmitted: (_) => _loadReports(),
                   decoration: InputDecoration(
-                    hintText: 'Search by Cust ID, Phone no.',
+                    hintText: 'Search by Cust ID',
                     hintStyle: TextStyle(
                       color: AppColors.grey400,
                       fontSize: 13,
@@ -182,6 +201,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
   Widget _buildDataTable() {
     return DataTable(
+      showCheckboxColumn: false,
       columnSpacing: 24,
       headingRowColor: WidgetStateProperty.all(
         AppColors.lightBlue.withValues(alpha: 0.5),
@@ -194,7 +214,6 @@ class _DashboardScreenState extends State<DashboardScreen> {
         DataColumn(label: Text('Cust ID')),
         DataColumn(label: Text('Customer name')),
         DataColumn(label: Text('Business Segment')),
-        DataColumn(label: Text('Phone number')),
         DataColumn(label: Text('Status')),
       ],
       rows: _reports.map((report) {
@@ -216,7 +235,6 @@ class _DashboardScreenState extends State<DashboardScreen> {
             DataCell(Text(report.custId)),
             DataCell(Text(report.customerName)),
             DataCell(Text(report.businessSegment)),
-            DataCell(Text(report.phoneNumber)),
             DataCell(_buildStatusBadge(report.status)),
           ],
         );
