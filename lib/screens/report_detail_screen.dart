@@ -4,6 +4,7 @@ import '../models/models.dart';
 import '../theme/app_theme.dart';
 import '../widgets/header_widget.dart';
 import '../widgets/segment_toggle.dart';
+import '../widgets/bank_segment_toggle.dart';
 import '../widgets/company_chips_section.dart';
 import '../widgets/validation_dialog.dart';
 import '../services/api_service.dart';
@@ -24,6 +25,7 @@ class ReportDetailScreen extends StatefulWidget {
 
 class _ReportDetailScreenState extends State<ReportDetailScreen> {
   int _selectedSegment = 0;
+  int _selectedBankSegment = 0;
   ReportDetail? _detail;
   bool _isLoading = true;
   String? _error;
@@ -33,6 +35,9 @@ class _ReportDetailScreenState extends State<ReportDetailScreen> {
   late TextEditingController _businessSegmentController;
   bool _isNewRequest = false;
   bool _isCustIdFetched = true;
+  final Map<String, TextEditingController> _accLimitCtrls = {};
+  final Map<String, TextEditingController> _origLimitCtrls = {};
+  final Map<String, FocusNode> _accLimitFocusNodes = {};
 
   @override
   void initState() {
@@ -63,19 +68,26 @@ class _ReportDetailScreenState extends State<ReportDetailScreen> {
         proposalId: _proposalIdController.text,
         customerName: _customerNameController.text,
         businessSegment: _businessSegmentController.text,
-        startDate: DateTime(now.year - 1, now.month - 1, 1),
+        startDate: DateTime(now.year, now.month, 1),
         endDate: now,
         accounts: [
           AccountDetail(id: 1, accountNumber: '12****3456', typeOfAccount: 'Saving Account', accountLimit: 200000, originalLimit: 150000),
-          AccountDetail(id: 2, accountNumber: '98****7654', typeOfAccount: 'Current Account', accountLimit: null, originalLimit: null),
+          AccountDetail(id: 2, accountNumber: '98****7654', typeOfAccount: 'Current Account', accountLimit: 60000, originalLimit: 40000),
           AccountDetail(id: 3, accountNumber: '56****1234', typeOfAccount: 'Saving Account', accountLimit: 200000, originalLimit: 150000),
           AccountDetail(id: 4, accountNumber: '34****9012', typeOfAccount: 'Current Account', accountLimit: 200000, originalLimit: 150000),
           AccountDetail(id: 5, accountNumber: '78****5678', typeOfAccount: 'Saving Account', accountLimit: 50000, originalLimit: 50000),
-          AccountDetail(id: 6, accountNumber: '90****4321', typeOfAccount: 'Current Account', accountLimit: 100000, originalLimit: 100000),
+          AccountDetail(id: 6, accountNumber: '90****4321', typeOfAccount: 'Current Account', accountLimit: 120000, originalLimit: 100000),
         ],
         companyNames: [_customerNameController.text, 'Clover Corp', 'Tech Solutions'],
         sisterCompanyNames: ['Sister Corp A'],
       );
+      
+      for (var acc in _detail!.accounts) {
+        if (acc.typeOfAccount.toLowerCase().contains('current')) {
+          acc.isSelected = true;
+        }
+      }
+      _detail!.accounts.sort((a, b) => a.typeOfAccount.compareTo(b.typeOfAccount));
       
       _isCustIdFetched = true;
     });
@@ -98,6 +110,13 @@ class _ReportDetailScreenState extends State<ReportDetailScreen> {
         if (detail.customerName.isNotEmpty && !detail.companyNames.contains(detail.customerName)) {
           detail.companyNames.insert(0, detail.customerName);
         }
+
+        if (_isNewRequest) {
+          for (var acc in detail.accounts) {
+             if (acc.typeOfAccount.toLowerCase().contains('current')) acc.isSelected = true;
+          }
+        }
+        detail.accounts.sort((a, b) => a.typeOfAccount.compareTo(b.typeOfAccount));
         
         _isLoading = false;
       });
@@ -115,6 +134,9 @@ class _ReportDetailScreenState extends State<ReportDetailScreen> {
     _proposalIdController.dispose();
     _customerNameController.dispose();
     _businessSegmentController.dispose();
+    for (var c in _accLimitCtrls.values) { c.dispose(); }
+    for (var c in _origLimitCtrls.values) { c.dispose(); }
+    for (var f in _accLimitFocusNodes.values) { f.dispose(); }
     super.dispose();
   }
 
@@ -145,14 +167,20 @@ class _ReportDetailScreenState extends State<ReportDetailScreen> {
     }
 
     try {
+      detail.proposalId = _proposalIdController.text;
+      detail.custId = _custIdController.text;
+      detail.customerName = _customerNameController.text;
+      detail.businessSegment = _businessSegmentController.text;
+
       await ApiService.saveReport(
+        oldProposalId: widget.proposalId,
         proposalId: detail.proposalId,
-        custId: _custIdController.text,
-        customerName: _customerNameController.text,
-        businessSegment: _businessSegmentController.text,
+        custId: detail.custId,
+        customerName: detail.customerName,
+        businessSegment: detail.businessSegment,
         startDate: detail.startDate,
         endDate: detail.endDate,
-        status: 'SUBMITTED',
+        status: 'UNDER-PROCESS',
         accounts: detail.accounts,
         companyNames: detail.companyNames,
         sisterCompanyNames: detail.sisterCompanyNames,
@@ -176,13 +204,19 @@ class _ReportDetailScreenState extends State<ReportDetailScreen> {
   Future<void> _handleDraft() async {
     final detail = _detail;
     if (detail == null) return;
-
+    
     try {
+      detail.proposalId = _proposalIdController.text;
+      detail.custId = _custIdController.text;
+      detail.customerName = _customerNameController.text;
+      detail.businessSegment = _businessSegmentController.text;
+
       final message = await ApiService.saveReport(
+        oldProposalId: widget.proposalId,
         proposalId: detail.proposalId,
-        custId: _custIdController.text,
-        customerName: _customerNameController.text,
-        businessSegment: _businessSegmentController.text,
+        custId: detail.custId,
+        customerName: detail.customerName,
+        businessSegment: detail.businessSegment,
         startDate: detail.startDate,
         endDate: detail.endDate,
         status: 'DRAFTED',
@@ -228,7 +262,16 @@ class _ReportDetailScreenState extends State<ReportDetailScreen> {
               setState(() => _selectedSegment = index);
             },
           ),
-          const SizedBox(height: 8),
+          if (_selectedSegment == 0) ...[
+            BankSegmentToggle(
+              selectedIndex: _selectedBankSegment,
+              onChanged: (index) {
+                setState(() => _selectedBankSegment = index);
+              },
+            ),
+            const SizedBox(height: 16),
+          ],
+          if (_selectedSegment != 0) const SizedBox(height: 8),
           Expanded(
             child: _isLoading
                 ? const Center(
@@ -568,84 +611,185 @@ class _ReportDetailScreenState extends State<ReportDetailScreen> {
         const SizedBox(height: 16),
         Container(
           width: double.infinity,
+          height: 350,
           decoration: BoxDecoration(
             color: AppColors.white,
             borderRadius: BorderRadius.circular(12),
             border: Border.all(color: AppColors.grey200),
           ),
-          child: DataTable(
-            columnSpacing: 24,
-            headingRowColor: WidgetStateProperty.all(
-              AppColors.lightBlue.withValues(alpha: 0.5),
-            ),
-            headingRowHeight: 52,
-            dataRowMinHeight: 52,
-            dataRowMaxHeight: 56,
-            columns: const [
-              DataColumn(label: Text('Select')),
-              DataColumn(label: Text('Account number')),
-              DataColumn(label: Text('Type of account')),
-              DataColumn(label: Text('CC/OD')),
-              DataColumn(label: Text('Account limit (₹)')),
-              DataColumn(label: Text('Original limit (₹)')),
+          child: Column(
+            children: [
+              Container(
+                height: 52,
+                decoration: BoxDecoration(
+                  color: AppColors.lightBlue.withValues(alpha: 0.5),
+                  borderRadius: const BorderRadius.vertical(top: Radius.circular(11)),
+                ),
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                child: Row(
+                  children: [
+                    SizedBox(width: 60, child: Row(
+                      children: [
+                        SizedBox(
+                          width: 24,
+                          height: 24,
+                          child: Checkbox(
+                            value: detail.accounts.isNotEmpty && detail.accounts.every((a) => a.isSelected),
+                            onChanged: (val) {
+                              if (val == true) {
+                                int selected = 0;
+                                for (var a in detail.accounts) {
+                                  if (selected < 5 && !a.typeOfAccount.toLowerCase().contains('saving')) {
+                                    // Let saving accounts be selectable? Yes. 
+                                    a.isSelected = true;
+                                    selected++;
+                                  } else if (selected < 5) {
+                                    a.isSelected = true;
+                                    selected++;
+                                  } else {
+                                    a.isSelected = false;
+                                  }
+                                }
+                                if (detail.accounts.length > 5) {
+                                  ValidationDialog.show(context, 'Max 5 accounts can be selected.');
+                                }
+                              } else {
+                                for (var a in detail.accounts) {
+                                  a.isSelected = false;
+                                }
+                              }
+                              setState(() {});
+                            },
+                            activeColor: AppColors.primaryBlue,
+                          ),
+                        ),
+                      ],
+                    )),
+                    Expanded(child: Text('Account number', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13, color: AppColors.grey600))),
+                    Expanded(child: Text('Type of account', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13, color: AppColors.grey600))),
+                    SizedBox(width: 70, child: Text('CC/OD', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13, color: AppColors.grey600))),
+                    Expanded(child: Text('Account limit (₹)', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13, color: AppColors.grey600))),
+                    Expanded(child: Text('Original limit (₹)', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13, color: AppColors.grey600))),
+                  ],
+                ),
+              ),
+              Expanded(
+                child: SingleChildScrollView(
+                  child: Column(
+                    children: detail.accounts.map((account) {
+                      final isSavings = account.typeOfAccount.toLowerCase().contains('saving');
+                      return Container(
+                        height: 52,
+                        padding: const EdgeInsets.symmetric(horizontal: 16),
+                        decoration: BoxDecoration(
+                          border: Border(bottom: BorderSide(color: AppColors.grey200)),
+                        ),
+                        child: Row(
+                          children: [
+                            SizedBox(width: 60, child: Align(alignment: Alignment.centerLeft, child: Checkbox(
+                              value: account.isSelected,
+                              onChanged: (val) {
+                                if (val == true) {
+                                  if (detail.accounts.where((a) => a.isSelected).length >= 5) {
+                                    ValidationDialog.show(context, 'Max 5 accounts can be selected.');
+                                    return;
+                                  }
+                                }
+                                setState(() {
+                                  account.isSelected = val ?? false;
+                                });
+                              },
+                              activeColor: AppColors.primaryBlue,
+                            ))),
+                            Expanded(child: Text(account.accountNumber, style: const TextStyle(fontSize: 14))),
+                            Expanded(child: Text(account.typeOfAccount, style: const TextStyle(fontSize: 14))),
+                            SizedBox(width: 70, child: Align(alignment: Alignment.centerLeft, child: Switch(
+                              value: isSavings ? false : account.isCCOD,
+                              onChanged: isSavings ? null : (val) {
+                                setState(() {
+                                  account.isCCOD = val;
+                                  if (val) {
+                                    account.originalLimit ??= 40000;
+                                    account.accountLimit ??= account.originalLimit! + 20000;
+                                    _accLimitFocusNodes.putIfAbsent(account.accountNumber, () => FocusNode());
+                                    WidgetsBinding.instance.addPostFrameCallback((_) {
+                                      _accLimitFocusNodes[account.accountNumber]?.requestFocus();
+                                    });
+                                  }
+                                });
+                              },
+                              activeThumbColor: AppColors.primaryBlue,
+                            ))),
+                            Expanded(child: isSavings ? const SizedBox.shrink() : _buildEditableCell(account, true)),
+                            Expanded(child: isSavings ? const SizedBox.shrink() : _buildEditableCell(account, false)),
+                          ],
+                        ),
+                      );
+                    }).toList(),
+                  ),
+                ),
+              ),
             ],
-            rows: detail.accounts.asMap().entries.map((entry) {
-              final account = entry.value;
-              final isSavings = account.typeOfAccount.toLowerCase().contains('saving');
-              return DataRow(
-                cells: [
-                  DataCell(
-                    Checkbox(
-                      value: account.isSelected,
-                      onChanged: (val) {
-                        setState(() {
-                          account.isSelected = val ?? false;
-                        });
-                      },
-                      activeColor: AppColors.primaryBlue,
-                    ),
-                  ),
-                  DataCell(Text(account.accountNumber)),
-                  DataCell(Text(account.typeOfAccount)),
-                  DataCell(
-                    Switch(
-                      value: isSavings ? false : account.isCCOD,
-                      onChanged: isSavings ? null : (val) {
-                        setState(() {
-                          account.isCCOD = val;
-                        });
-                      },
-                      activeThumbColor: AppColors.primaryBlue,
-                    ),
-                  ),
-                  DataCell(_buildEditableCell(
-                    account.accountLimit,
-                    (val) {
-                      setState(() {
-                        account.accountLimit = val;
-                      });
-                    },
-                    isEditable: account.isCCOD,
-                  )),
-                  DataCell(_buildEditableCell(
-                    account.originalLimit,
-                    (val) {
-                      setState(() {
-                        account.originalLimit = val;
-                      });
-                    },
-                    isEditable: account.isCCOD,
-                  )),
-                ],
-              );
-            }).toList(),
           ),
         ),
       ],
     );
   }
 
-  Widget _buildEditableCell(double? value, ValueChanged<double?> onChanged, {bool isEditable = true}) {
+  Widget _buildEditableCell(AccountDetail account, bool isAccountLimit) {
+    if (account.isCCOD) {
+      if (!_accLimitCtrls.containsKey(account.accountNumber)) {
+        _accLimitCtrls[account.accountNumber] = TextEditingController(text: account.accountLimit?.toStringAsFixed(0) ?? '');
+      }
+      if (!_origLimitCtrls.containsKey(account.accountNumber)) {
+        _origLimitCtrls[account.accountNumber] = TextEditingController(text: account.originalLimit?.toStringAsFixed(0) ?? '');
+      }
+      if (!_accLimitFocusNodes.containsKey(account.accountNumber)) {
+        _accLimitFocusNodes[account.accountNumber] = FocusNode();
+      }
+
+      final ctrl = isAccountLimit ? _accLimitCtrls[account.accountNumber]! : _origLimitCtrls[account.accountNumber]!;
+      
+      final currentVal = isAccountLimit ? account.accountLimit : account.originalLimit;
+      if (ctrl.text != (currentVal?.toStringAsFixed(0) ?? '')) {
+         ctrl.text = currentVal?.toStringAsFixed(0) ?? '';
+      }
+
+      return SizedBox(
+        height: 36,
+        child: Focus(
+          onFocusChange: (focused) {
+            if (!focused) {
+              final numVal = double.tryParse(ctrl.text);
+              if (isAccountLimit) {
+                account.accountLimit = numVal;
+              } else {
+                account.originalLimit = numVal;
+              }
+            }
+          },
+          child: TextField(
+            controller: ctrl,
+            focusNode: isAccountLimit ? _accLimitFocusNodes[account.accountNumber] : null,
+            keyboardType: TextInputType.number,
+            style: const TextStyle(fontSize: 13),
+            decoration: const InputDecoration(
+              contentPadding: EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+            ),
+            onChanged: (val) {
+               final numVal = double.tryParse(val);
+               if (isAccountLimit) {
+                 account.accountLimit = numVal;
+               } else {
+                 account.originalLimit = numVal;
+               }
+            },
+          ),
+        ),
+      );
+    }
+    
+    final value = isAccountLimit ? account.accountLimit : account.originalLimit;
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -657,59 +801,7 @@ class _ReportDetailScreenState extends State<ReportDetailScreen> {
             decoration: value == null ? TextDecoration.underline : null,
           ),
         ),
-        if (isEditable) const SizedBox(width: 8),
-        if (isEditable)
-          MouseRegion(
-            cursor: SystemMouseCursors.click,
-            child: GestureDetector(
-              onTap: () => _showEditDialog(value, onChanged),
-              child: Icon(
-                Icons.edit,
-                size: 16,
-                color: AppColors.editIcon.withValues(alpha: 0.6),
-              ),
-            ),
-          ),
       ],
-    );
-  }
-
-  void _showEditDialog(double? currentValue, ValueChanged<double?> onChanged) {
-    final controller = TextEditingController(
-      text: currentValue?.toStringAsFixed(0) ?? '',
-    );
-
-    showDialog(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Edit Value'),
-        content: TextField(
-          controller: controller,
-          keyboardType: TextInputType.number,
-          decoration: const InputDecoration(
-            hintText: 'Enter amount',
-            prefixText: '₹ ',
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('Cancel'),
-          ),
-          ElevatedButton(
-            onPressed: () {
-              final val = double.tryParse(controller.text);
-              onChanged(val);
-              Navigator.pop(ctx);
-            },
-            style: ElevatedButton.styleFrom(
-              backgroundColor: AppColors.primaryBlue,
-              foregroundColor: AppColors.white,
-            ),
-            child: const Text('Save'),
-          ),
-        ],
-      ),
     );
   }
 
@@ -730,6 +822,7 @@ class _ReportDetailScreenState extends State<ReportDetailScreen> {
         CompanyChipsSection(
           label: 'Company name',
           companies: detail.companyNames,
+          lockedIndex: 0,
           onAdd: (name) {
             setState(() => detail.companyNames.add(name));
           },

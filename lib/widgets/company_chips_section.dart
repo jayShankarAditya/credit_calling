@@ -6,6 +6,7 @@ class CompanyChipsSection extends StatelessWidget {
   final List<String> companies;
   final ValueChanged<String> onAdd;
   final ValueChanged<int> onRemove;
+  final int? lockedIndex;
 
   const CompanyChipsSection({
     super.key,
@@ -13,6 +14,7 @@ class CompanyChipsSection extends StatelessWidget {
     required this.companies,
     required this.onAdd,
     required this.onRemove,
+    this.lockedIndex,
   });
 
   @override
@@ -99,19 +101,20 @@ class CompanyChipsSection extends StatelessWidget {
                     padding: const EdgeInsets.symmetric(
                         horizontal: 20, vertical: 14),
                     decoration: BoxDecoration(
-                      color: AppColors.chipBackground,
+                      color: index == lockedIndex ? AppColors.grey200 : AppColors.chipBackground,
                       borderRadius: BorderRadius.circular(8),
-                      border: Border.all(color: AppColors.chipBorder),
+                      border: Border.all(color: index == lockedIndex ? AppColors.grey400 : AppColors.chipBorder),
                     ),
                     child: Text(
                       companies[index],
-                      style: const TextStyle(
-                        color: AppColors.black,
+                      style: TextStyle(
+                        color: index == lockedIndex ? AppColors.grey600 : AppColors.black,
                         fontSize: 13,
                         fontWeight: FontWeight.w500,
                       ),
                     ),
                   ),
+                  if (index != lockedIndex)
                   Positioned(
                     top: -8,
                     right: -8,

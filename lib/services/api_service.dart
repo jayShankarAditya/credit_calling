@@ -16,6 +16,7 @@ class ApiService {
 
   /// Submit or draft a report (no-op with static data)
   static Future<String> saveReport({
+    String? oldProposalId,
     required String proposalId,
     required String custId,
     required String customerName,
@@ -29,6 +30,7 @@ class ApiService {
   }) async {
     await Future.delayed(const Duration(milliseconds: 200));
     SampleData.saveReport(
+      oldProposalId: oldProposalId,
       proposalId: proposalId,
       custId: custId,
       customerName: customerName,

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
 import '../models/models.dart';
 import '../theme/app_theme.dart';
 import '../widgets/header_widget.dart';
@@ -62,7 +63,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
               setState(() => _selectedSegment = index);
             },
           ),
-          const SizedBox(height: 8),
+          if (_selectedSegment != 0) const SizedBox(height: 8),
           // Show Coming Soon for Retail
           if (_selectedSegment == 1)
             const Expanded(child: ComingSoonScreen())
@@ -101,46 +102,62 @@ class _DashboardScreenState extends State<DashboardScreen> {
                   shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
                 ),
               ),
-              SizedBox(
-                width: 320,
-                height: 44,
-                child: TextField(
-                  onChanged: (val) {
-                    _searchQuery = val;
-                  },
-                  onSubmitted: (_) => _loadReports(),
-                  decoration: InputDecoration(
-                    hintText: 'Search by Cust ID',
-                    hintStyle: TextStyle(
-                      color: AppColors.grey400,
-                      fontSize: 13,
-                    ),
-                    contentPadding: const EdgeInsets.symmetric(
-                        horizontal: 16, vertical: 10),
-                    suffixIcon: MouseRegion(
-                      cursor: SystemMouseCursors.click,
-                      child: GestureDetector(
-                        onTap: _loadReports,
-                        child: Container(
-                          margin: const EdgeInsets.all(4),
-                          decoration: BoxDecoration(
-                            color: AppColors.primaryBlue,
-                            borderRadius: BorderRadius.circular(6),
+              Row(
+                children: [
+                  SizedBox(
+                    width: 320,
+                    height: 44,
+                    child: TextField(
+                      onChanged: (val) {
+                        _searchQuery = val;
+                      },
+                      onSubmitted: (_) => _loadReports(),
+                      decoration: InputDecoration(
+                        hintText: 'Search by Cust ID',
+                        hintStyle: TextStyle(
+                          color: AppColors.grey400,
+                          fontSize: 13,
+                        ),
+                        contentPadding: const EdgeInsets.symmetric(
+                            horizontal: 16, vertical: 10),
+                        suffixIcon: MouseRegion(
+                          cursor: SystemMouseCursors.click,
+                          child: GestureDetector(
+                            onTap: _loadReports,
+                            child: Container(
+                              margin: const EdgeInsets.all(4),
+                              decoration: BoxDecoration(
+                                color: AppColors.primaryBlue,
+                                borderRadius: BorderRadius.circular(6),
+                              ),
+                              child: const Icon(
+                                Icons.search,
+                                color: AppColors.white,
+                                size: 20,
+                              ),
+                            ),
                           ),
-                          child: const Icon(
-                            Icons.search,
-                            color: AppColors.white,
-                            size: 20,
-                          ),
+                        ),
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(8),
+                          borderSide: const BorderSide(color: AppColors.borderColor),
                         ),
                       ),
                     ),
-                    border: OutlineInputBorder(
+                  ),
+                  const SizedBox(width: 16),
+                  Container(
+                    height: 44,
+                    decoration: BoxDecoration(
+                      color: AppColors.primaryBlue,
                       borderRadius: BorderRadius.circular(8),
-                      borderSide: const BorderSide(color: AppColors.borderColor),
+                    ),
+                    child: IconButton(
+                      icon: const Icon(Icons.refresh, color: AppColors.white),
+                      onPressed: _loadReports,
                     ),
                   ),
-                ),
+                ],
               ),
             ],
           ),
@@ -188,8 +205,21 @@ class _DashboardScreenState extends State<DashboardScreen> {
                           borderRadius: BorderRadius.circular(12),
                           border: Border.all(color: AppColors.grey200),
                         ),
-                        child: SingleChildScrollView(
-                          child: _buildDataTable(),
+                        child: LayoutBuilder(
+                          builder: (context, constraints) {
+                            return SingleChildScrollView(
+                              scrollDirection: Axis.vertical,
+                              child: SingleChildScrollView(
+                                scrollDirection: Axis.horizontal,
+                                child: ConstrainedBox(
+                                  constraints: BoxConstraints(
+                                    minWidth: constraints.maxWidth,
+                                  ),
+                                  child: _buildDataTable(),
+                                ),
+                              ),
+                            );
+                          },
                         ),
                       ),
           ),
@@ -214,7 +244,10 @@ class _DashboardScreenState extends State<DashboardScreen> {
         DataColumn(label: Text('Cust ID')),
         DataColumn(label: Text('Customer name')),
         DataColumn(label: Text('Business Segment')),
+        DataColumn(label: Text('Created at')),
+        DataColumn(label: Text('Processed at')),
         DataColumn(label: Text('Status')),
+        DataColumn(label: Text('Action')),
       ],
       rows: _reports.map((report) {
         return DataRow(
@@ -235,7 +268,10 @@ class _DashboardScreenState extends State<DashboardScreen> {
             DataCell(Text(report.custId)),
             DataCell(Text(report.customerName)),
             DataCell(Text(report.businessSegment)),
+            DataCell(Text(report.status == ReportStatus.drafted || report.status == ReportStatus.underProcess ? '' : DateFormat('dd-MMM-yyyy HH:mm:ss').format(report.createdAt))),
+            DataCell(Text(report.status == ReportStatus.drafted || report.status == ReportStatus.underProcess ? '' : DateFormat('dd-MMM-yyyy HH:mm:ss').format(report.processedAt))),
             DataCell(_buildStatusBadge(report.status)),
+            DataCell(_buildAction(report.status)),
           ],
         );
       }).toList(),
@@ -260,6 +296,10 @@ class _DashboardScreenState extends State<DashboardScreen> {
         color = AppColors.statusFailed;
         label = 'FAILED';
         icon = Icons.error;
+      case ReportStatus.underProcess:
+        color = AppColors.primaryBlue;
+        label = 'UNDER-PROCESS';
+        icon = Icons.sync;
     }
 
     return Row(
@@ -277,5 +317,42 @@ class _DashboardScreenState extends State<DashboardScreen> {
         ),
       ],
     );
+  }
+
+  Widget _buildAction(ReportStatus status) {
+    if (status == ReportStatus.completed) {
+      return SizedBox(
+        width: 120,
+        child: ElevatedButton.icon(
+          onPressed: () {},
+          icon: const Icon(Icons.download, size: 16),
+          label: const Text('Download'),
+          style: ElevatedButton.styleFrom(
+            backgroundColor: AppColors.primaryBlue,
+            foregroundColor: AppColors.white,
+            elevation: 0,
+            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+          ),
+        ),
+      );
+    } else if (status == ReportStatus.failed) {
+      return SizedBox(
+        width: 120,
+        child: ElevatedButton.icon(
+          onPressed: () {},
+          icon: const Icon(Icons.refresh, size: 16),
+          label: const Text('Re-trigger'),
+          style: ElevatedButton.styleFrom(
+            backgroundColor: AppColors.primaryBlue,
+            foregroundColor: AppColors.white,
+            elevation: 0,
+            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+          ),
+        ),
+      );
+    }
+    return const SizedBox.shrink();
   }
 }
